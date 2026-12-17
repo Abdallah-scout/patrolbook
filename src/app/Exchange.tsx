@@ -37,7 +37,7 @@ export function Exchange() {
           </span>}
         </li>)}
       </ul>
-      {book.role === 'leader' && <p><button onClick={() => setOpen('invite')}>{t('Show the invitation')}</button> {book.isOwner ? t('To let someone in: scan their code with "Take changes", then show them the invitation.') : t('Only the owner, {0}, can let someone in.', book.nameOf(book.state.owner))}</p>}
+      {book.role === 'leader' && <><p>{book.isOwner ? t('To let someone in: scan their code with "Take changes", then show them the invitation.') : t('Only the owner, {0}, can let someone in.', book.nameOf(book.state.owner))}</p><div><button onClick={() => setOpen('invite')}>{t('Show the invitation')}</button></div></>}
       <p><label>{t('Language')} <select value={lang} onChange={(e) => setLang(e.target.value as 'en' | 'fr')}><option value="en">English</option><option value="fr">Français</option></select></label></p>
       <p><Confirm label={t('Delete everything on this device')} question={t('Delete this device\'s copy? Changes nobody else has will be lost.')} onYes={() => void run(() => book.forget())} /></p>
 

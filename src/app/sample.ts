@@ -1,5 +1,12 @@
 // Made-up people, for trying the app.
+import { lang } from './i18n'
 import { newId, type Notebook } from './notebook'
+
+const FR: Record<string, string> = {
+  'Falcons': 'Faucons', 'Owls': 'Hiboux', 'Foxes': 'Renards', 'Peanuts. Pen in the red bag.': 'Arachides. Stylo dans le sac rouge.', 'Mother, +216 00 000 001': 'Mère, +216 00 000 001', 'Inhaler before the hike': 'Inhalateur avant la marche', 'Bee stings': 'Piqûres d’abeille',
+  'Set up the tents': 'Monter les tentes', 'North field': 'Terrain nord', 'Map and compass walk': 'Marche à la carte et à la boussole', 'Forest gate': 'Entrée de la forêt', 'Two litres of water each': 'Deux litres d’eau chacun', 'Campfire': 'Feu de camp', 'Fire circle': 'Cercle du feu', 'Solar oven contest': 'Concours de fours solaires', 'One cardboard box per patrol': 'Un carton par patrouille',
+}
+const own = (s: string) => (lang === 'fr' && FR[s]) || s
 
 const PEOPLE: [string, string, { allergies?: string; medicine?: string; contact?: string }?][] = [
   ['Yassine Trabelsi', 'Falcons', { allergies: 'Peanuts. Pen in the red bag.', contact: 'Mother, +216 00 000 001' }], ['Ines Gharbi', 'Falcons'], ['Omar Jlassi', 'Falcons'], ['Lina Ayari', 'Falcons', { medicine: 'Inhaler before the hike' }], ['Adam Ferchichi', 'Falcons'],
@@ -12,14 +19,14 @@ export async function fill(book: Notebook) {
     const ids: string[] = []
     for (const [name, patrol, notes = {}] of PEOPLE) {
       const id = newId(); ids.push(id)
-      await g.set('member', id, 'name', name); await g.set('member', id, 'patrol', patrol)
-      for (const [f, v] of Object.entries(notes)) await g.set('member', id, f, v)
+      await g.set('member', id, 'name', name); await g.set('member', id, 'patrol', own(patrol))
+      for (const [f, v] of Object.entries(notes)) await g.set('member', id, f, own(v))
     }
     for (const [title, start, end, place, note] of [
       ['Set up the tents', at(9), at(11), 'North field', ''], ['Map and compass walk', at(14), at(17), 'Forest gate', 'Two litres of water each'],
       ['Campfire', at(20, 30), at(22), 'Fire circle', ''], ['Solar oven contest', at(10, 0, 1), at(12, 0, 1), 'North field', 'One cardboard box per patrol']] as const) {
       const id = newId()
-      for (const [f, v] of Object.entries({ title, start, end, place, note })) if (v) await g.set('programme', id, f, v)
+      for (const [f, v] of Object.entries({ title, start, end, place, note })) if (v) await g.set('programme', id, f, own(v))
     }
     const s = newId(); await g.set('session', s, 'title', ''); await g.set('session', s, 'start', new Date().toISOString())
     for (const id of ids.slice(0, 9)) await g.set('session', s, `here:${id}`, true)

@@ -1,3 +1,4 @@
+import Axe from '@axe-core/playwright'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
 /** A separate browser profile: its own storage, like another phone. */
@@ -88,4 +89,13 @@ test('a second window does not write as the same device', async ({ page, context
 for (const width of [360, 1280]) test(`no sideways scrolling at ${width} px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 800 }); await page.goto('/'); await page.getByRole('button', { name: 'Try it with made-up people' }).click(); await expect(page.locator('.count')).toBeVisible()
   for (const name of ['Headcount', 'Children', 'Programme', 'Exchange']) { await tab(page, name); expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(width) }
+})
+
+for (const colorScheme of ['light', 'dark'] as const) for (const locale of ['en-GB', 'fr-FR']) test(`axe finds nothing, ${colorScheme}, ${locale}`, async ({ browser }) => {
+  const page = await (await browser.newContext({ colorScheme, locale })).newPage(), fr = locale === 'fr-FR'
+  const check = async (where: string) => expect((await new Axe({ page }).analyze()).violations.map((v) => `${where}: ${v.id} ${v.nodes[0]!.html}`)).toEqual([])
+  await page.goto('/'); await expect(page.getByRole('heading', { name: 'PatrolBook' })).toBeVisible(); await check('start')
+  await page.getByRole('button', { name: fr ? 'Essayer avec' : 'Try it with' }).click(); await expect(page.locator('.count')).toBeVisible()
+  for (const name of fr ? ['Appel', 'Enfants', 'Programme', 'Échange'] : ['Headcount', 'Children', 'Programme', 'Exchange']) { await tab(page, name); await check(name) }
+  await tab(page, fr ? 'Enfants' : 'Children'); await page.getByRole('button', { name: 'Yassine Trabelsi' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); await check('child')
 })

@@ -16,7 +16,7 @@ export function Headcount() {
   if (!all.length) return <section className="empty"><h1>{t('Headcount')}</h1><p>{t('Add the children first, under Children. Then you can count them here.')}</p></section>
   const here = s ? all.filter((m) => s.here(m.id)?.value === true).length : 0, trouble = noteTrouble(book.state)
   return (
-    <section>
+    <section><h1 className="visually-hidden">{t('Headcount')}</h1>
       <div className="row">
         {s ? <label className="pick"><span className="visually-hidden">{t('Headcount')}</span>
           <select value={s.id} onChange={(e) => pick(e.target.value)}>{list.map((x) => <option key={x.id} value={x.id}>{day(x.start)}, {clock(x.start)}</option>)}</select></label> : <h1>{t('Headcount')}</h1>}
