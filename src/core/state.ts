@@ -3,8 +3,13 @@
 import { knew, type Body, type Kind, type Op, type Role, type Seen, type Value } from './op'
 
 export const KINDS: readonly Kind[] = ['member', 'session', 'programme']
-/** Written only by leaders and encrypted. Versions that did not know about each other all stay. */
+/** Written only by leaders, only for members, and encrypted. Versions that did not know about each other all stay. */
 export const SEALED = new Set(['allergies', 'medicine', 'contact'])
+const FIELDS: Record<Kind, (f: string, v: Value) => boolean> = {
+  member: (f, v) => (SEALED.has(f) ? v === null || typeof v === 'object' : ['name', 'patrol'].includes(f) && typeof v === 'string'),
+  session: (f, v) => (f.startsWith('here:') ? typeof v === 'boolean' : ['title', 'start'].includes(f) && typeof v === 'string'),
+  programme: (f, v) => ['title', 'start', 'end', 'place', 'note'].includes(f) && typeof v === 'string',
+}
 
 export interface Version { value: Value; by: string; t: number; op: string }
 export interface Field extends Version {
@@ -18,8 +23,9 @@ export interface Device { dev: string; name: string; role: Role; removed: boolea
 export interface State { name: string; owner: string; devices: Map<string, Device>; entries: Record<Kind, Map<string, Entry>>; ignored: number }
 
 function may(role: Role | null, b: Body): boolean {
-  if (!role || (b.k !== 'set' && b.k !== 'remove')) return false
-  if (b.k === 'set' && SEALED.has(b.f) !== (typeof b.v === 'object' && b.v !== null) && !(SEALED.has(b.f) && b.v === null)) return false // never store a medical note readable
+  // Unknown kinds and fields, perhaps from a newer version, stay in the log and are not shown.
+  if (!role || (b.k !== 'set' && b.k !== 'remove') || !KINDS.includes(b.on)) return false
+  if (b.k === 'set' && !FIELDS[b.on](b.f, b.v)) return false
   return role === 'leader' || b.on === 'session' || b.on === 'programme'
 }
 
@@ -67,7 +73,6 @@ export function materialise(ops: readonly Op[]): State {
     if (b.k === 'revoke' && devices.has(b.dev) && b.dev !== first.dev) devices.set(b.dev, { ...devices.get(b.dev)!, removed: true })
     if (b.k !== 'set' && b.k !== 'remove') continue
     const table = drafts[b.on]
-    if (!table) continue // a kind from a newer version: kept in the log, not shown
     let d = table.get(b.id)
     if (!d) table.set(b.id, (d = { heads: new Map(), last: {}, gone: {} }))
     if (b.k === 'remove') {
@@ -79,7 +84,7 @@ export function materialise(ops: readonly Op[]): State {
   }
 
   const entries = Object.fromEntries(KINDS.map((k) => [k, new Map<string, Entry>()])) as Record<Kind, Map<string, Entry>>
-  for (const k of KINDS) for (const [id, d] of drafts[k]) {
+  for (const k of KINDS) for (const [id, d] of [...drafts[k]].sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (Object.entries(d.last).every(([dev, n]) => (d.gone[dev] ?? 0) >= n)) continue // removed, and nothing unseen since
     const fields = new Map<string, Field>()
     for (const [f, heads] of d.heads) {

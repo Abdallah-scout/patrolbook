@@ -8,7 +8,8 @@ export interface Bundle { patrolbook: 1; group: string; have: Seen; ops: Op[] }
 export interface Card { name: string; sign: string; enc: string }
 export interface Received { added: number; waiting: number; refused: number }
 
-const MAX_WAITING = 20_000
+/** Per device, so that one device cannot take the room of the others. */
+const MAX_WAITING = 5000
 const noteAt = (group: string, id: string, f: string) => `${group}/${id}/${f}`
 
 export class Group {
@@ -17,7 +18,8 @@ export class Group {
   private counts = new Map<string, number>()
   private heads = new Map<string, { hash: string; seen: Seen }>()
   private signers = new Map<string, string>()
-  private waiting = new Map<string, Op>()
+  /** Signed operations of known devices whose causes have not arrived, by device. */
+  private waiting = new Map<string, Map<string, Op>>()
   private secrets = new Map<number, string>()
   private cache: State | null = null
   private turn: Promise<unknown> = Promise.resolve()
@@ -58,21 +60,31 @@ export class Group {
     // What a device had seen only grows, so this order puts causes before effects and one pass is normally enough.
     const weight = (x: unknown) => (isOp(x) ? x.n + Object.values(x.seen).reduce((a, b) => a + b, 0) : 0)
     for (const x of incoming.map((x) => [weight(x), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x)) {
-      if (!isOp(x) || this.waiting.size >= MAX_WAITING) { refused++; continue }
-      this.waiting.set(`${x.dev}:${x.n}:${x.sig}`, structuredClone(x))
+      const op = isOp(x) ? structuredClone(x) : null, r = op ? await this.check(op) : 'bad'
+      if (r === 'bad' || (r === 'later' && !(await this.keep(op!)))) refused++
     }
     for (let moved = true; moved; ) {
       moved = false
-      for (const [key, op] of this.waiting) {
+      for (const queue of this.waiting.values()) for (const [key, op] of queue) {
         const r = await this.check(op)
         if (r === 'later') continue
-        this.waiting.delete(key)
-        if (r === 'bad') { refused++; continue }
+        queue.delete(key)
+        if (r === 'bad') refused++
         if (r === 'ok') moved = true
       }
     }
     if (this.ops.length > before) { this.cache = null; await this.readSecrets(this.ops.slice(before)) }
-    return { added: this.ops.length - before, waiting: this.waiting.size, refused }
+    return { added: this.ops.length - before, waiting: [...this.waiting.values()].reduce((n, q) => n + q.size, 0), refused }
+  }
+  /** Strangers are not kept: if the owner lets them in, the next exchange brings their operations again. */
+  private async keep(op: Op): Promise<boolean> {
+    const signer = this.signers.get(op.dev)
+    if (!signer || op.g !== this.id || !(await verify(signer, op.sig, signedText(op)))) return false
+    const queue = this.waiting.get(op.dev) ?? new Map<string, Op>()
+    this.waiting.set(op.dev, queue)
+    if (queue.size >= MAX_WAITING) return false
+    queue.set(`${op.n}:${op.sig}`, op)
+    return true
   }
 
   private async check(op: Op): Promise<'ok' | 'later' | 'known' | 'bad'> {

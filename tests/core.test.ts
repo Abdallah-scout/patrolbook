@@ -144,6 +144,32 @@ describe('untrusted input', () => {
     const op: Op = { ...first, n: 2, prev: await opHash(first), seen: {}, body: { k: 'set', on: 'member', id: 'sami', f: 'patrol', v: 'Owls' } }
     expect(await amal.receive([{ ...op, sig: await sign(badr.keys, signedText(op)) }])).toMatchObject({ added: 0, refused: 1 })
   })
+  it('strangers cannot fill the waiting room', async () => {
+    const { amal, badr } = await camp(), k = await createKeys()
+    const noise = Array.from({ length: 30_000 }, (_, i): Op => ({ g: amal.id, dev: i % 2 ? k.dev : badr.keys.dev, n: 100 + i, prev: '', t: 1, seen: {}, body: { k: 'remove', on: 'member', id: 'x' }, sig: 'A'.repeat(86) }))
+    expect(await badr.receive(noise)).toMatchObject({ added: 0, waiting: 0, refused: 30_000 })
+    await amal.set('member', 'sami', 'name', 'Sami')
+    expect(await badr.receive(amal.log)).toMatchObject({ added: 1 })
+  })
+  it('one known device cannot take the room of the others', async () => {
+    const { amal, badr, chadi } = await camp(), late: Op[] = []
+    for (let i = 0; i < 5200; i++) { const op: Op = { g: amal.id, dev: chadi.keys.dev, n: 10 + i, prev: '', t: 1, seen: {}, body: { k: 'remove', on: 'session', id: 'x' }, sig: '' }; late.push({ ...op, sig: await sign(chadi.keys, signedText(op)) }) }
+    expect(await badr.receive(late)).toMatchObject({ waiting: 5000, refused: 200 })
+    await amal.set('member', 'sami', 'name', 'Sami'); expect(await badr.receive(amal.log)).toMatchObject({ added: 1 })
+  })
+  it('strange names cannot break the state', async () => {
+    const { amal, badr } = await camp()
+    for (const on of ['constructor', '__proto__', 'toString', 'tent']) await badr.write({ k: 'set', on: on as 'member', id: '__proto__', f: 'constructor', v: 'x' })
+    await badr.set('member', '__proto__', 'name', 'Odd'); await exchange(amal, badr)
+    expect(amal.state.ignored).toBe(4); expect(value(amal, 'name', '__proto__')?.value).toBe('Odd'); expect(value(amal, 'name')).toBeUndefined()
+  })
+  it('only a real sealed note from a leader counts as a medical note', async () => {
+    const { amal, badr, chadi } = await camp()
+    const readable = { epoch: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'Peanut allergy, EpiPen in red bag' }
+    await expect(badr.write({ k: 'set', on: 'member', id: 'sami', f: 'allergies', v: readable })).rejects.toThrow()
+    await chadi.write({ k: 'set', on: 'session', id: 'monday', f: 'allergies', v: { ...readable, ct: 'A'.repeat(40) } }); await exchange(amal, chadi)
+    expect(amal.state.entries.session.size).toBe(0)
+  })
   it('a note copied to another child cannot be read there', async () => {
     const { amal } = await camp()
     const op = await amal.set('member', 'sami', 'allergies', 'none')
