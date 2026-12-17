@@ -21,7 +21,7 @@ any internet and did not find it, so that is what this project is about.
 - **Programme** for the camp days.
 - **Solar power:** which panel and battery the camp needs, for Tunisia.
 - **Exchange:** send a file, or show QR codes that another phone scans.
-- English and French. Light and dark. Everything stays on the phone after the first visit.
+- English, French and Arabic (right to left). Light and dark. Everything stays on the phone after the first visit.
 
 ## How it works
 ```mermaid
@@ -49,13 +49,15 @@ Two ideas failed and shaped the design. A hub on the camp's Wi-Fi: Chrome gives 
 encryption. One shared key in the invitation: a removed phone could still have opened every later file.
 
 ## How I know it works
-- 33 tests, among them random histories in random order with repeats and cut connections that must all end equal.
-- 11 tests in Chrome: three separate devices that work, disagree, agree, and remove one of them, with no network between them;
-  starting offline; taps faster than the storage; and automatic accessibility checks in both languages, light and dark.
+- 35 tests, among them random histories in random order with repeats and cut connections that must all end equal.
+- 14 tests in Chrome: three separate devices that work, disagree, agree, and remove one of them, with no network between them;
+  starting offline; taps faster than the storage; and automatic accessibility checks in all three languages, light and dark.
 - 14 bugs put into the core on purpose: 10 were caught, 3 showed gaps that got new tests, 1 is covered by another check.
 - The [solar planner](docs/SOLAR.md) is 1 to 6 % below PVGIS for leaning panels. Played against ten years of hourly sun,
   0.5 % of one-week camps had a dark evening; with the usual rule of thumb it was 79 %.
 - About 10,000 changes, on a desktop PC: first exchange 2.3 s, showing the state 19 ms, whole file 1.1 MB.
+- In Arabic text a phone number like 22 333 444 is shown with its groups in reverse order. The emergency contact therefore
+  also appears as a call link that reads from the left; a test measures where the digits are on the screen.
 
 ## Not yet known, and limits
 - **Not audited by anyone outside, and not used at a real camp yet.** Please try it with made-up people first.
@@ -73,7 +75,7 @@ npm run build && npm run preview
 `npm test` runs the tests, `npm run test:e2e` those in Chrome. To host it, copy `dist/` to any **https** address.
 
 ## Next
-1. Two real phones, then a small real camp. 2. Arabic, right to left. 3. A printed headcount sheet for the emergency folder.
+1. Two real phones, then a small real camp. 2. A printed headcount sheet for the emergency folder.
 
 ## Licence
 Apache-2.0, © 2026 Abdallah Djarraya. Parts by others: [licences.txt](public/licences.txt). Data and calculations based on

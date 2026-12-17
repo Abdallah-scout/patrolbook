@@ -2,7 +2,7 @@ import { useState } from 'react'
 import placesJson from '../solar/places.json'
 import { size, type Place } from '../solar/sun'
 import { camp, power, programme, type Load } from './data'
-import { monthName, t } from './i18n'
+import { monthName, t, tenths, whole } from './i18n'
 import { newId, useBook } from './notebook'
 import { Confirm, Field, Sheet, formData, useAction } from './ui'
 
@@ -10,7 +10,6 @@ const PLACES = placesJson as Record<string, Place>
 /** Usual values, to start from. The label on the device is better. */
 const USUAL: [string, number, number][] = [['Phone', 10, 2.5], ['Lamp', 5, 5], ['Speaker', 10, 3], ['Laptop', 50, 2]]
 const up = (x: number) => Math.ceil(x / 10) * 10
-const whole = (x: number) => Math.round(x).toLocaleString()
 
 export function Solar({ onBack }: { onBack: () => void }) {
   const book = useBook(), loads = power(book.state), { queue, problem } = useAction(), [open, setOpen] = useState<Load | 'new' | null>(null), saved = camp(book.state)
@@ -30,15 +29,15 @@ export function Solar({ onBack }: { onBack: () => void }) {
       </div>
       <label className="tick"><input type="checkbox" checked={saved.flat} disabled={!can} onChange={(e) => void keep('flat', e.target.checked)} />{t('The panel lies flat, for example on a tent')}</label>
       <div className="row"><h2>{t('What needs power')}</h2>{can && <button className="main" onClick={() => setOpen('new')}>{t('Add a device')}</button>}</div>
-      {loads.length ? <ul className="list">{loads.map((l) => <li key={l.id}><button disabled={!can} onClick={() => setOpen(l)}><span>{l.name}<small> {t('{0} × {1} W, {2} h a day', l.count, l.watts, l.hours)}</small></span><b>{whole(l.wh)} Wh</b></button></li>)}</ul> : <p>{t('Add the phones, lamps and other devices first.')}</p>}
+      {loads.length ? <ul className="list">{loads.map((l) => <li key={l.id}><button disabled={!can} onClick={() => setOpen(l)}><span>{l.name}<small> {t('{0} × {1} W, {2} h a day', l.count, l.watts, l.hours)}</small></span><b>{t('{0} Wh', whole(l.wh))}</b></button></li>)}</ul> : <p>{t('Add the phones, lamps and other devices first.')}</p>}
       {wh > 0 && <>
         <dl className="result" aria-live="polite">
-          <div><dt>{t('Used each day')}</dt><dd>{whole(wh)} Wh</dd></div>
-          <div><dt>{t('Panel')}</dt><dd>{whole(up(s.panel))} W</dd></div>
-          <div><dt>{t('Battery, usable')}</dt><dd>{whole(up(s.battery))} Wh</dd><dd className="also">{t('12 V lithium: {0} Ah. Lead: {1} Ah.', whole(Math.ceil(s.battery / 12.8 / 0.9)), whole(Math.ceil(s.battery / 12 / 0.5)))}</dd></div>
+          <div><dt>{t('Used each day')}</dt><dd>{t('{0} Wh', whole(wh))}</dd></div>
+          <div><dt>{t('Panel')}</dt><dd>{t('{0} W', whole(up(s.panel)))}</dd></div>
+          <div><dt>{t('Battery, usable')}</dt><dd>{t('{0} Wh', whole(up(s.battery)))}</dd><dd className="also">{t('12 V lithium: {0} Ah. Lead: {1} Ah.', whole(Math.ceil(s.battery / 12.8 / 0.9)), whole(Math.ceil(s.battery / 12 / 0.5)))}</dd></div>
           <div><dt>{t('Lean the panel')}</dt><dd>{s.tilt}°</dd><dd className="also">{s.tilt ? t('from flat, facing south, without shade') : t('flat, without shade')}</dd></div>
         </dl>
-        <p><small>{t('Average sun in this month: {0} kWh per m² a day. The battery covers {1} nights and arrives full. This is an estimate: clouds, shade and old batteries need more.', s.sun.toFixed(1), s.nights)}</small></p>
+        <p><small>{t('Average sun in this month: {0} kWh per m² a day. The battery covers {1} nights and arrives full. This is an estimate: clouds, shade and old batteries need more.', tenths(s.sun), s.nights)}</small></p>
       </>}
       <p><small>{t('Data and calculations based on PVGIS – © European Union, Joint Research Centre. Averages of 2014 to 2023.')}</small></p>
       {open && <Device load={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { t } from './i18n'
+import { phones } from './data'
+import { LANGS, lang, setLang, t, type Lang } from './i18n'
 
 /**
  * Runs an action and shows why it failed. `run` ignores a second call while the first is busy, for forms and buttons that
@@ -44,4 +45,13 @@ const SCARVES = [['#c4281c', '#ffffff'], ['#1c4fa1', '#ffc52e'], ['#ffc52e', '#1
 export function scarf(patrol: string) {
   const [a, b] = patrol ? SCARVES[[...patrol].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7) % 8]! : ['#8a9692', '#ffffff']
   return { '--scarf': a, '--edge': b } as React.CSSProperties
+}
+
+export function Language() {
+  return <p><label>{t('Language')} <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}>{Object.entries(LANGS).map(([l, name]) => <option key={l} value={l} lang={l}>{name}</option>)}</select></label></p>
+}
+/** In Arabic text a number like 22 333 444 is shown with its groups in reverse. Here it always reads from the left. */
+export function Calls({ text }: { text: string }) {
+  const found = phones(text)
+  return found.length > 0 && <p className="row">{found.map((n) => <a key={n} className="call" href={`tel:${n.replace(/[^+\d]/g, '')}`}>{t('Call')} <bdo dir="ltr">{n}</bdo></a>)}</p>
 }

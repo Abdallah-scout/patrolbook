@@ -3,7 +3,7 @@ import type { Field as Stored, Version } from '../core/state'
 import { NOTES, byPatrol, people, undecided, type Person } from './data'
 import { clock, day, t } from './i18n'
 import { newId, useBook } from './notebook'
-import { Confirm, Field, Sheet, formData, scarf, useAction } from './ui'
+import { Calls, Confirm, Field, Sheet, formData, scarf, useAction } from './ui'
 
 const LABEL = { allergies: 'Allergies', medicine: 'Medicine', contact: 'Emergency contact' }
 
@@ -52,7 +52,8 @@ function Child({ person, patrols, onClose }: { person?: Person; patrols: string[
         <datalist id="patrols">{patrols.map((p) => <option key={p} value={p} />)}</datalist>
         <fieldset><legend>{t('Only leaders can read this')}</legend>
           {NOTES.map((f) => !(person && undecided(person).includes(f)) && <Field key={f} label={t(LABEL[f])} hint={texts[f]?.[0]?.locked ? t('This device has no key for this note yet. Exchange with the owner of the group.') : undefined}>
-            <textarea name={f} rows={2} maxLength={2000} defaultValue={texts[f]?.[0]?.text} readOnly={texts[f]?.[0]?.locked} /></Field>)}
+            <textarea name={f} rows={2} maxLength={2000} dir="auto" defaultValue={texts[f]?.[0]?.text} readOnly={texts[f]?.[0]?.locked} /></Field>)}
+          <Calls text={texts.contact?.map((v) => v.text).join('\n') ?? ''} />
         </fieldset>
         {problem}
         <div className="row"><button className="main" disabled={busy}>{t('Save')}</button>
@@ -82,7 +83,7 @@ function Decide({ id, f, versions }: { id: string; f: (typeof NOTES)[number]; ve
   return (
     <div className="decide" role="group" aria-label={t('{0}: which note is right?', t(LABEL[f]))}>
       <h3>{t('{0}: which note is right?', t(LABEL[f]))}</h3>
-      {versions.map((v, i) => <div key={i} className="version"><p>{v.locked ? t('Not readable on this device') : v.text || t('(empty)')}</p><small>{book.nameOf(v.by)}, {day(v.t)}, {clock(v.t)}</small>
+      {versions.map((v, i) => <div key={i} className="version"><p dir="auto">{v.locked ? t('Not readable on this device') : v.text || t('(empty)')}</p><small>{book.nameOf(v.by)}, {day(v.t)}, {clock(v.t)}</small>
         <button type="button" disabled={busy || v.locked} onClick={() => void choose(v.text)}>{t('Keep this one')}</button></div>)}
       <Field label={t('Or write what is right')}><textarea rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} /></Field>
       <button type="button" disabled={busy || !text.trim()} onClick={() => void choose(text.trim())}>{t('Use my text')}</button>

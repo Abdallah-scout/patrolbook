@@ -91,13 +91,30 @@ for (const width of [360, 1280]) test(`no sideways scrolling at ${width} px`, as
   for (const name of ['Headcount', 'Children', 'Programme', 'Exchange']) { await tab(page, name); expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(width) }
 })
 
-for (const colorScheme of ['light', 'dark'] as const) for (const locale of ['en-GB', 'fr-FR']) test(`axe finds nothing, ${colorScheme}, ${locale}`, async ({ browser }) => {
-  const page = await (await browser.newContext({ colorScheme, locale })).newPage(), fr = locale === 'fr-FR'
-  const check = async (where: string) => expect((await new Axe({ page }).analyze()).violations.map((v) => `${where}: ${v.id} ${v.nodes[0]!.html}`)).toEqual([])
+const WORDS = { 'en-GB': ['Try it with', 'Headcount', 'Children', 'Programme', 'Exchange', 'Yassine Trabelsi', 'Solar power'], 'fr-FR': ['Essayer avec', 'Appel', 'Enfants', 'Programme', 'Échange', 'Yassine Trabelsi', 'Énergie solaire'], 'ar-TN': ['جرّبه', 'المناداة', 'الأطفال', 'البرنامج', 'التبادل', 'ياسين الطرابلسي', 'الطاقة الشمسية'] }
+for (const colorScheme of ['light', 'dark'] as const) for (const [locale, [sample, ...words]] of Object.entries(WORDS)) test(`axe finds nothing and nothing sticks out, ${colorScheme}, ${locale}`, async ({ browser }) => {
+  const page = await (await browser.newContext({ colorScheme, locale, viewport: { width: 360, height: 800 } })).newPage(), child = words[4]!, solar = words[5]!
+  const check = async (where: string) => {
+    expect((await new Axe({ page }).analyze()).violations.map((v) => `${where}: ${v.id} ${v.nodes[0]!.html}`)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(360)
+  }
   await page.goto('/'); await expect(page.getByRole('heading', { name: 'PatrolBook' })).toBeVisible(); await check('start')
-  await page.getByRole('button', { name: fr ? 'Essayer avec' : 'Try it with' }).click(); await expect(page.locator('.count')).toBeVisible()
-  for (const name of fr ? ['Appel', 'Enfants', 'Programme', 'Échange'] : ['Headcount', 'Children', 'Programme', 'Exchange']) { await tab(page, name); await check(name) }
-  await tab(page, fr ? 'Enfants' : 'Children'); await page.getByRole('button', { name: 'Yassine Trabelsi' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); await check('child')
+  await page.getByRole('button', { name: sample }).click(); await expect(page.locator('.count')).toBeVisible()
+  for (const name of words.slice(0, 4)) { await tab(page, name); await check(name) }
+  await tab(page, words[2]!); await page.getByRole('button', { name: solar }).click(); await check(solar)
+  await tab(page, words[1]!); await page.getByRole('button', { name: child }).click(); await expect(page.getByRole('dialog')).toBeVisible(); await check('child')
+  expect(await page.locator('a.call').getAttribute('href')).toBe('tel:+21600000001')
+})
+
+test('Arabic runs from right to left, but phone numbers and codes do not', async ({ page }) => {
+  await page.goto('/'); await page.getByLabel('Language').selectOption('العربية'); await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await page.getByRole('button', { name: 'جرّبه' }).click()
+  const x = async (name: string) => (await page.getByRole('navigation').getByRole('button', { name }).boundingBox())!.x
+  expect(await x('المناداة')).toBeGreaterThan(await x('التبادل'))
+  await tab(page, 'الأطفال'); await page.getByRole('button', { name: 'ياسين الطرابلسي' }).click()
+  // Where the first and the last digits really are on the screen.
+  const [first, last] = await page.locator('a.call bdo').evaluate((el) => { const n = el.firstChild!, at = (i: number) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); return r.getBoundingClientRect().x }; return [at(0), at(n.textContent!.length - 1)] })
+  expect(first).toBeLessThan(last!)
 })
 
 test('the solar planner: a number for the shop, shared like everything else', async ({ page }) => {
@@ -117,7 +134,7 @@ test('the solar planner: a number for the shop, shared like everything else', as
 test('taps faster than the storage are all counted', async ({ page }) => {
   await page.goto('/'); await page.getByRole('button', { name: 'Try it with' }).click(); await expect(page.locator('.count b')).toHaveText('9')
   // All six missing children, a few milliseconds apart: the screen redraws in between, the storage is still busy.
-  await page.evaluate(async () => { for (const b of [...document.querySelectorAll<HTMLElement>('.tile[aria-pressed=false]')]) { b.click(); await new Promise((ok) => setTimeout(ok, 2)) } }); await expect(page.locator('.count b')).toHaveText('15')
+  await page.evaluate(async () => { for (const b of document.querySelectorAll<HTMLElement>('.tile[aria-pressed=false]')) { b.click(); await new Promise((ok) => setTimeout(ok, 2)) } }); await expect(page.locator('.count b')).toHaveText('15')
   // One child twice: the second tap takes the first back.
   await page.getByRole('button', { name: 'Rayen Hamdi' }).evaluate((b: HTMLElement) => { b.click(); b.click() }); await page.getByRole('button', { name: 'Omar Jlassi' }).click(); await expect(page.locator('.count b')).toHaveText('14')
   await page.reload(); await expect(page.locator('.count b')).toHaveText('14')
