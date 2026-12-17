@@ -17,6 +17,7 @@ async function through(data: Bytes, how: CompressionStream | DecompressionStream
   return new Uint8Array(await new Blob(out as Bytes[]).arrayBuffer())
 }
 
+const MAX_DEVICES = 500 // a made-up file must not keep a phone busy with thousands of keys
 const PLACE = 103 // one wrapped key: 32 bytes of public key, 12 of iv, 43 characters of key, 16 of seal
 const lid = (group: string) => `lid ${group}`
 /**
@@ -24,6 +25,7 @@ const lid = (group: string) => `lid ${group}`
  * inside. Every file has its own key, wrapped for each device in `to`, so a removed device cannot open later files.
  */
 export async function pack(b: Bundle, to: readonly string[]): Promise<Bytes> {
+  if (to.length > MAX_DEVICES) throw new Error('too many devices')
   const zipped = await through(te.encode(JSON.stringify(b)), new CompressionStream('gzip'))
   const key = newSecret(), s = await sealBytes(key, zipped, `carry ${b.group}`)
   const lids = await Promise.all(to.map(async (pub) => { const w = await wrap(key, pub, lid(b.group)); return [w.eph, w.iv, w.ct].map(fromB64) }))
@@ -33,7 +35,8 @@ export async function pack(b: Bundle, to: readonly string[]): Promise<Bytes> {
 export async function unpack(data: Bytes, keys: Keys, group: string): Promise<Bundle | null> {
   try {
     if (td.decode(data.slice(0, 3)) !== 'PB1') return null
-    const end = 17 + (data[15]! * 256 + data[16]!) * PLACE
+    const count = data[15]! * 256 + data[16]!, end = 17 + count * PLACE
+    if (count > MAX_DEVICES) return null
     let zipped: Bytes | null = null
     for (let at = 17; at < end && end < data.length && !zipped; at += PLACE) {
       const key = await unwrap(keys, { eph: toB64(data.slice(at, at + 32)), iv: toB64(data.slice(at + 32, at + 44)), ct: toB64(data.slice(at + 44, at + PLACE)) }, lid(group))

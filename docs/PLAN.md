@@ -33,7 +33,7 @@ seen has arrived. The same bundle goes into a file, a series of QR codes or a se
 ## Roles
 One device starts the group and is the only one that adds, changes or removes devices. This avoids two leaders removing
 each other at the same moment. Price: its key needs a backup.
-Leader: everything else. Assistant: attendance and programme; sees that a medical note exists, not its text.
+Leader: everything else. Assistant: attendance, programme and the solar list; sees that a medical note exists, not its text.
 After a device is removed, only the changes that the group's owner had already received from it still count.
 
 Files and codes are encrypted for the devices that are in the group at that moment, as far as the sender knows. The

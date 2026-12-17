@@ -21,6 +21,8 @@ it('a file opens only with the right key and group, and not when it was changed'
   expect(await unpack(file, await createKeys(), g.id)).toBeNull(); expect(await unpack(file, key, 'other')).toBeNull()
   for (const i of [0, 5, 16, 40, 120, file.length - 1]) { const bad = file.slice(); bad[i]! ^= 1; expect(await unpack(bad, key, g.id)).toBeNull() }
   expect(await unpack(new Uint8Array(), key, g.id)).toBeNull()
+  const crowd = new Uint8Array(17 + 65535 * 103 + 100); crowd.set(file.slice(0, 15)); crowd.set([255, 255], 15)
+  const t = performance.now(); expect(await unpack(crowd, key, g.id)).toBeNull(); expect(performance.now() - t).toBeLessThan(200)
 })
 it('a removed device cannot open files made after its removal', async () => {
   const owner = await Group.create('Wolves', 'Amal'), [badr, dora] = [await createKeys(), await createKeys()]
