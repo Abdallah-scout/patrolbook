@@ -2,7 +2,7 @@
 import { canonical, hash, type Sealed, type Wrapped } from './crypto'
 
 export type Role = 'leader' | 'assistant'
-export type Kind = 'member' | 'session' | 'programme'
+export type Kind = 'member' | 'session' | 'programme' | 'power'
 export type Value = string | number | boolean | null | (Sealed & { epoch: number })
 /** Highest counter seen, per device. */
 export type Seen = Record<string, number>

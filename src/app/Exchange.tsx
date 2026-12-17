@@ -41,6 +41,8 @@ export function Exchange() {
       <p><label>{t('Language')} <select value={lang} onChange={(e) => setLang(e.target.value as 'en' | 'fr')}><option value="en">English</option><option value="fr">Français</option></select></label></p>
       <p><Confirm label={t('Delete everything on this device')} question={t('Delete this device\'s copy? Changes nobody else has will be lost.')} onYes={() => void run(() => book.forget())} /></p>
 
+      <p><small>PatrolBook 0.1.0. <a href="./licences.txt">{t('Licences of the parts used')}</a></small></p>
+
       {open === 'take' && <Sheet title={t('Take changes')} onClose={() => setOpen(null)}><Take onCard={(card) => setOpen({ card })} /></Sheet>}
       {open === 'invite' && <Sheet title={t('Invitation')} onClose={() => setOpen(null)}><p>{t('Show this to the person you let in. It tells their device which group to join and opens nothing by itself.')}</p><Code text={book.invite} label={t('Invitation code')} /><Copy text={book.invite} /></Sheet>}
       {open && typeof open === 'object' && 'give' in open && <Sheet title={t('Show codes')} onClose={() => setOpen(null)}><Loop frames={open.give} /></Sheet>}

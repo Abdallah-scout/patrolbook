@@ -99,3 +99,17 @@ for (const colorScheme of ['light', 'dark'] as const) for (const locale of ['en-
   for (const name of fr ? ['Appel', 'Enfants', 'Programme', 'Échange'] : ['Headcount', 'Children', 'Programme', 'Exchange']) { await tab(page, name); await check(name) }
   await tab(page, fr ? 'Enfants' : 'Children'); await page.getByRole('button', { name: 'Yassine Trabelsi' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); await check('child')
 })
+
+test('the solar planner: a number for the shop, shared like everything else', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Try it with' }).click(); await tab(page, 'Programme'); await page.getByRole('button', { name: 'Solar power' }).click()
+  await page.getByLabel('Nearest town').selectOption('Tozeur'); await page.getByLabel('Month').selectOption('6')
+  const cell = (name: string) => page.locator('.result div', { hasText: name }).locator('dd').first()
+  await expect(cell('Used each day')).toHaveText('350 Wh'); await expect(cell('Battery')).toHaveText('700 Wh')
+  const before = parseInt((await cell('Panel').textContent())!)
+  await page.getByRole('button', { name: 'Add a device' }).click(); await page.getByRole('button', { name: 'Laptop' }).click(); await page.getByRole('button', { name: 'Save' }).click()
+  await expect(cell('Used each day')).toHaveText('450 Wh'); expect(parseInt((await cell('Panel').textContent())!)).toBeGreaterThan(before)
+  await page.getByLabel('Month').selectOption('11'); await expect(cell('Battery')).toHaveText('1,350 Wh')
+  expect((await new Axe({ page }).analyze()).violations.map((v) => v.id)).toEqual([])
+  await page.reload(); await tab(page, 'Programme'); await page.getByRole('button', { name: 'Solar power' }).click(); await expect(page.getByLabel('Nearest town')).toHaveValue('Tozeur')
+  await page.setViewportSize({ width: 360, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})

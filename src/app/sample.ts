@@ -1,5 +1,5 @@
 // Made-up people, for trying the app.
-import { lang } from './i18n'
+import { lang, t } from './i18n'
 import { newId, type Notebook } from './notebook'
 
 const FR: Record<string, string> = {
@@ -28,6 +28,7 @@ export async function fill(book: Notebook) {
       const id = newId()
       for (const [f, v] of Object.entries({ title, start, end, place, note })) if (v) await g.set('programme', id, f, own(v))
     }
+    for (const [name, count, watts, hours] of [['Phone', 6, 10, 2.5], ['Lamp', 8, 5, 5]] as const) { const id = newId(); for (const [f, v] of Object.entries({ name: t(name), count, watts, hours })) await g.set('power', id, f, v) }
     const s = newId(); await g.set('session', s, 'title', ''); await g.set('session', s, 'start', new Date().toISOString())
     for (const id of ids.slice(0, 9)) await g.set('session', s, `here:${id}`, true)
   })

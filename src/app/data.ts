@@ -14,3 +14,12 @@ const valid = (d: string) => (Number.isNaN(Date.parse(d)) ? new Date(0).toISOStr
 export const NOTES = ['allergies', 'medicine', 'contact'] as const
 export const undecided = (p: Person) => NOTES.filter((f) => p.entry.fields.get(f)?.undecided)
 export const noteTrouble = (s: State) => people(s).reduce((n, p) => n + undecided(p).length, 0)
+
+/** A device that needs power. `wh` is for one day. */
+export interface Load { id: string; name: string; count: number; watts: number; hours: number; wh: number }
+const number = (e: Entry, f: string, max: number) => { const v = e.fields.get(f)?.value; return typeof v === 'number' && v > 0 && v <= max ? v : 0 }
+export const power = (s: State): Load[] => [...s.entries.power.values()].filter((e) => e.id !== 'camp').map((e) => { const count = number(e, 'count', 999), watts = number(e, 'watts', 5000), hours = number(e, 'hours', 24); return { id: e.id, name: text(e, 'name') || '?', count, watts, hours, wh: count * watts * hours } }).sort((a, b) => b.wh - a.wh || a.name.localeCompare(b.name))
+export function camp(s: State) {
+  const e = s.entries.power.get('camp'), m = e?.fields.get('month')?.value
+  return { place: e ? text(e, 'place') : '', month: typeof m === 'number' && Number.isInteger(m) && m >= 0 && m < 12 ? m : null, flat: e?.fields.get('flat')?.value === true }
+}

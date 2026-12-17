@@ -2,14 +2,16 @@ import { useState } from 'react'
 import { programme, type Item } from './data'
 import { clock, day, t } from './i18n'
 import { newId, useBook } from './notebook'
+import { Solar } from './Solar'
 import { Confirm, Field, Sheet, formData, useAction } from './ui'
 
 /** What a date input needs: local time without a zone. */
 const local = (iso: string) => { if (!iso || Number.isNaN(Date.parse(iso))) return ''; const d = new Date(iso); return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
 
 export function Programme() {
-  const book = useBook(), items = programme(book.state), [open, setOpen] = useState<Item | 'new' | null>(null), now = Date.now()
+  const book = useBook(), items = programme(book.state), [open, setOpen] = useState<Item | 'new' | null>(null), now = Date.now(), [solar, setSolar] = useState(false)
   const days = [...Map.groupBy(items, (i) => new Date(i.start).toDateString()).values()]
+  if (solar) return <Solar onBack={() => setSolar(false)} />
   return (
     <section>
       <div className="row"><h1>{t('Programme')}</h1>{book.role && <button className="main" onClick={() => setOpen('new')}>{t('Add an activity')}</button>}</div>
@@ -19,6 +21,7 @@ export function Programme() {
           const on = Date.parse(i.start) <= now && now < Date.parse(i.end)
           return <li key={i.id}><button disabled={!book.role} onClick={() => setOpen(i)}><time dateTime={i.start}>{clock(i.start)}</time><span>{i.title}{on && <em className="mark">{t('Now')}</em>}<small>{[i.end && !Number.isNaN(Date.parse(i.end)) && t('until {0}', clock(i.end)), i.place, i.note].filter(Boolean).join(' · ')}</small></span></button></li>
         })}</ul></div>)}
+      <div><button onClick={() => setSolar(true)}>{t('Solar power')}</button></div>
       {open && <Activity item={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
     </section>
   )

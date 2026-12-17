@@ -2,13 +2,14 @@
 // respects "an operation comes after everything its author had seen".
 import { knew, type Body, type Kind, type Op, type Role, type Seen, type Value } from './op'
 
-export const KINDS: readonly Kind[] = ['member', 'session', 'programme']
+export const KINDS: readonly Kind[] = ['member', 'session', 'programme', 'power']
 /** Written only by leaders, only for members, and encrypted. Versions that did not know about each other all stay. */
 export const SEALED = new Set(['allergies', 'medicine', 'contact'])
 const FIELDS: Record<Kind, (f: string, v: Value) => boolean> = {
   member: (f, v) => (SEALED.has(f) ? v === null || typeof v === 'object' : ['name', 'patrol'].includes(f) && typeof v === 'string'),
   session: (f, v) => (f.startsWith('here:') ? typeof v === 'boolean' : ['title', 'start'].includes(f) && typeof v === 'string'),
   programme: (f, v) => ['title', 'start', 'end', 'place', 'note'].includes(f) && typeof v === 'string',
+  power: (f, v) => (['name', 'place'].includes(f) ? typeof v === 'string' : f === 'flat' ? typeof v === 'boolean' : ['count', 'watts', 'hours', 'month'].includes(f) && typeof v === 'number'),
 }
 
 export interface Version { value: Value; by: string; t: number; op: string }
@@ -26,7 +27,7 @@ function may(role: Role | null, b: Body): boolean {
   // Unknown kinds and fields, perhaps from a newer version, stay in the log and are not shown.
   if (!role || (b.k !== 'set' && b.k !== 'remove') || !KINDS.includes(b.on)) return false
   if (b.k === 'set' && !FIELDS[b.on](b.f, b.v)) return false
-  return role === 'leader' || b.on === 'session' || b.on === 'programme'
+  return role === 'leader' || b.on !== 'member'
 }
 
 /** A change of one device's role by the owner, and how much of that device the owner had received at that moment. */
