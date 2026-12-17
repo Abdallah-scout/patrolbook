@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { t } from './i18n'
 
-/** Runs an action once at a time and shows why it failed. */
+/**
+ * Runs an action and shows why it failed. `run` ignores a second call while the first is busy, for forms and buttons that
+ * must not act twice. `queue` ignores nothing: for taps and choices, where each one counts.
+ */
 export function useAction() {
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('')
   const run = async (f: () => Promise<unknown>) => {
     if (busy) return
-    setBusy(true); setProblem('')
-    try { await f() } catch (e) { setProblem(e instanceof Error && e.name === 'QuotaExceededError' ? t('This device has no free space left.') : t('That did not work. Nothing was changed.')); console.error(e) } finally { setBusy(false) }
+    setBusy(true)
+    await queue(f); setBusy(false)
   }
-  return { busy, run, problem: problem && <p className="alert" role="alert">{problem}</p> }
+  const queue = async (f: () => Promise<unknown>) => {
+    setProblem('')
+    try { await f() } catch (e) { setProblem(e instanceof Error && e.name === 'QuotaExceededError' ? t('This device has no free space left.') : t('That did not work. Nothing was changed.')); console.error(e) }
+  }
+  return { busy, run, queue, problem: problem && <p className="alert" role="alert">{problem}</p> }
 }
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return <label className="field"><span>{label}</span>{hint && <small>{hint}</small>}{children}</label>

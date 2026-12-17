@@ -50,8 +50,8 @@ encryption. One shared key in the invitation: a removed phone could still have o
 
 ## How I know it works
 - 33 tests, among them random histories in random order with repeats and cut connections that must all end equal.
-- 10 tests in Chrome: three separate devices that work, disagree, agree, and remove one of them, with no network between them;
-  starting offline; and automatic accessibility checks in both languages, light and dark.
+- 11 tests in Chrome: three separate devices that work, disagree, agree, and remove one of them, with no network between them;
+  starting offline; taps faster than the storage; and automatic accessibility checks in both languages, light and dark.
 - 14 bugs put into the core on purpose: 10 were caught, 3 showed gaps that got new tests, 1 is covered by another check.
 - The [solar planner](docs/SOLAR.md) is 1 to 6 % below PVGIS for leaning panels. Played against ten years of hourly sun,
   0.5 % of one-week camps had a dark evening; with the usual rule of thumb it was 79 %.

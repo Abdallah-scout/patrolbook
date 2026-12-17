@@ -6,7 +6,7 @@ import { scarf, useAction } from './ui'
 
 export function Headcount() {
   const book = useBook(), list = sessions(book.state), all = people(book.state)
-  const [picked, pick] = useState(''), { run, problem, busy } = useAction()
+  const [picked, pick] = useState(''), { run, queue, problem, busy } = useAction()
   const s = list.find((x) => x.id === picked) ?? list[0]
   const start = () => run(async () => {
     const id = newId()
@@ -32,7 +32,7 @@ export function Headcount() {
             <ul className="tiles">{members.map((m) => {
               const f = s.here(m.id), on = f?.value === true, other = f?.others[0]
               return <li key={m.id}>
-                <button className="tile" aria-pressed={on} disabled={!book.role} onClick={() => run(() => book.change((g) => g.set('session', s.id, `here:${m.id}`, !on)))}>
+                <button className="tile" aria-pressed={on} disabled={!book.role} onClick={() => queue(() => book.change((g) => g.set('session', s.id, `here:${m.id}`, g.state.entries.session.get(s.id)?.fields.get(`here:${m.id}`)?.value !== true)))}>
                   <span>{m.name}</span>
                   {other && <small>{other.value ? t('{0} says: here', book.nameOf(other.by)) : t('{0} says: not here', book.nameOf(other.by))}</small>}
                 </button></li>

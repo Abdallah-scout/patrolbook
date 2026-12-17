@@ -113,3 +113,12 @@ test('the solar planner: a number for the shop, shared like everything else', as
   await page.reload(); await tab(page, 'Programme'); await page.getByRole('button', { name: 'Solar power' }).click(); await expect(page.getByLabel('Nearest town')).toHaveValue('Tozeur')
   await page.setViewportSize({ width: 360, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
+
+test('taps faster than the storage are all counted', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Try it with' }).click(); await expect(page.locator('.count b')).toHaveText('9')
+  // All six missing children, a few milliseconds apart: the screen redraws in between, the storage is still busy.
+  await page.evaluate(async () => { for (const b of [...document.querySelectorAll<HTMLElement>('.tile[aria-pressed=false]')]) { b.click(); await new Promise((ok) => setTimeout(ok, 2)) } }); await expect(page.locator('.count b')).toHaveText('15')
+  // One child twice: the second tap takes the first back.
+  await page.getByRole('button', { name: 'Rayen Hamdi' }).evaluate((b: HTMLElement) => { b.click(); b.click() }); await page.getByRole('button', { name: 'Omar Jlassi' }).click(); await expect(page.locator('.count b')).toHaveText('14')
+  await page.reload(); await expect(page.locator('.count b')).toHaveText('14')
+})

@@ -13,11 +13,11 @@ const up = (x: number) => Math.ceil(x / 10) * 10
 const whole = (x: number) => Math.round(x).toLocaleString()
 
 export function Solar({ onBack }: { onBack: () => void }) {
-  const book = useBook(), loads = power(book.state), { run, problem } = useAction(), [open, setOpen] = useState<Load | 'new' | null>(null), saved = camp(book.state)
+  const book = useBook(), loads = power(book.state), { queue, problem } = useAction(), [open, setOpen] = useState<Load | 'new' | null>(null), saved = camp(book.state)
   const place = PLACES[saved.place] ? saved.place : 'Tunis', first = programme(book.state)[0]
   const month = saved.month ?? (first ? new Date(first.start) : new Date()).getMonth()
   const wh = loads.reduce((s, l) => s + l.wh, 0), s = size(PLACES[place]!, month, wh, saved.flat ? { tilt: 0 } : {})
-  const keep = (f: 'place' | 'month' | 'flat', v: string | number | boolean) => run(() => book.change((g) => g.set('power', 'camp', f, v)))
+  const keep = (f: 'place' | 'month' | 'flat', v: string | number | boolean) => queue(() => book.change((g) => g.set('power', 'camp', f, v)))
   const can = !!book.role
   return (
     <section>
