@@ -1,5 +1,5 @@
 // How a bundle travels without internet: one encrypted file, or a row of QR codes. And the owner's recovery code.
-import { sealBytes, unsealBytes } from './crypto'
+import { fromB64, newSecret, sealBytes, toB64, unsealBytes, unwrap, wrap, type Keys } from './crypto'
 import type { Bundle } from './group'
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -17,20 +17,28 @@ async function through(data: Bytes, how: CompressionStream | DecompressionStream
   return new Uint8Array(await new Blob(out as Bytes[]).arrayBuffer())
 }
 
+const PLACE = 103 // one wrapped key: 32 bytes of public key, 12 of iv, 43 characters of key, 16 of seal
+const lid = (group: string) => `lid ${group}`
 /**
- * The carrier (a messenger, a USB stick) learns nothing but the size: names of children are inside.
- * `carryKey` is shared by all devices of the group and is given in the invitation.
+ * The carrier (a messenger, a USB stick) learns only the size and how many devices can open it: names of children are
+ * inside. Every file has its own key, wrapped for each device in `to`, so a removed device cannot open later files.
  */
-export async function pack(b: Bundle, carryKey: string): Promise<Bytes> {
+export async function pack(b: Bundle, to: readonly string[]): Promise<Bytes> {
   const zipped = await through(te.encode(JSON.stringify(b)), new CompressionStream('gzip'))
-  const s = await sealBytes(carryKey, zipped, `carry ${b.group}`)
-  return new Uint8Array(await new Blob(['PB1', s.iv, s.ct]).arrayBuffer())
+  const key = newSecret(), s = await sealBytes(key, zipped, `carry ${b.group}`)
+  const lids = await Promise.all(to.map(async (pub) => { const w = await wrap(key, pub, lid(b.group)); return [w.eph, w.iv, w.ct].map(fromB64) }))
+  return new Uint8Array(await new Blob(['PB1', s.iv, new Uint8Array([to.length >> 8, to.length & 255]), ...lids.flat(), s.ct]).arrayBuffer())
 }
-/** Null when the file is damaged, belongs to another group or is no PatrolBook file. Contents are checked by `Group.receive`. */
-export async function unpack(data: Bytes, carryKey: string, group: string): Promise<Bundle | null> {
+/** Null when the file is damaged, is for other devices or another group, or is no PatrolBook file. Contents are checked by `Group.receive`. */
+export async function unpack(data: Bytes, keys: Keys, group: string): Promise<Bundle | null> {
   try {
     if (td.decode(data.slice(0, 3)) !== 'PB1') return null
-    const zipped = await unsealBytes(carryKey, data.slice(3, 15), data.slice(15), `carry ${group}`)
+    const end = 17 + (data[15]! * 256 + data[16]!) * PLACE
+    let zipped: Bytes | null = null
+    for (let at = 17; at < end && end < data.length && !zipped; at += PLACE) {
+      const key = await unwrap(keys, { eph: toB64(data.slice(at, at + 32)), iv: toB64(data.slice(at + 32, at + 44)), ct: toB64(data.slice(at + 44, at + PLACE)) }, lid(group))
+      if (key) zipped = await unsealBytes(key, data.slice(3, 15), data.slice(end), `carry ${group}`)
+    }
     if (!zipped) return null
     const b = JSON.parse(td.decode(await through(zipped, new DecompressionStream('gzip'), MAX_UNPACKED))) as Partial<Bundle>
     return b.patrolbook === 1 && b.group === group && Array.isArray(b.ops) && !!b.have && typeof b.have === 'object' ? (b as Bundle) : null

@@ -200,3 +200,24 @@ describe('untrusted input', () => {
     expect((await me.receive(fake.log)).added).toBe(0); expect(newSecret()).not.toBe(newSecret())
   })
 })
+
+it('when storing fails, memory goes back to the disk, all or nothing, and no number is used twice', async () => {
+  const g = await Group.create('Wolves', 'Amal'), disk = [...g.log], other = Group.join(g.id, await createKeys())
+  let full = false
+  g.save = async (ops) => { if (full) throw new DOMException('full', 'QuotaExceededError'); disk.push(...ops) }
+  await g.together(async () => { await g.set('member', 'sami', 'name', 'Sami'); await g.set('member', 'sami', 'allergies', 'bees') })
+  const kept = [...g.log]
+  full = true
+  await expect(g.together(async () => { await g.set('member', 'lina', 'name', 'Lina'); await g.set('member', 'lina', 'patrol', 'Owls') })).rejects.toThrow('full')
+  await expect(g.letIn({ name: 'Badr', sign: other.keys.signPub, enc: other.keys.encPub }, 'leader')).rejects.toThrow('full')
+  expect(g.log).toEqual(kept); expect(disk).toEqual(kept); expect(g.state.entries.member.has('lina')).toBe(false); expect(g.state.devices.size).toBe(1)
+  expect(g.bundleFor().ops).toEqual(kept)
+  full = false
+  await expect(g.together(async () => { await g.set('member', 'lina', 'name', 'Lina'); throw new Error('halfway') })).rejects.toThrow('halfway')
+  expect(disk).toEqual(kept)
+  // Writing goes on with the next free number, and the notes can still be read.
+  await Promise.all([g.together(() => g.set('member', 'nour', 'name', 'Nour')), g.together(() => g.set('member', 'omar', 'name', 'Omar'))])
+  expect(disk).toEqual(g.log); expect(new Set(disk.map((o) => o.n)).size).toBe(disk.length)
+  expect(await g.read('sami', 'allergies', g.state.entries.member.get('sami')!.fields.get('allergies')!.value)).toBe('bees')
+  const again = await Group.open(g.id, g.keys, disk); expect(again.state).toEqual(g.state); expect(again.forked.size).toBe(0)
+})

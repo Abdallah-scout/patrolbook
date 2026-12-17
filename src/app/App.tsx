@@ -22,7 +22,7 @@ export function App() {
         <nav aria-label={t('Screens')}>{TABS.map(([id, label]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{t(label)}</button>)}</nav>
       </header>
       <main>
-        {book.restoring && <p className="alert">{t('Waiting for a copy from another leader. Until then nothing can be changed here.')}</p>}
+        {book.restoring && <p className="alert">{t('Take a copy from every leader before you change anything. The first copy unlocks this device, but only the others may have your latest changes.')}</p>}
         {!book.role && !book.restoring && <p className="alert">{t('This device was removed from the group. Changes made here are no longer used by the others.')}</p>}
         {book.group.forked.size > 0 && <p className="alert">{t('The copy of {0} went back in time, perhaps from an old backup. Remove that device and let it in again.', [...book.group.forked].map((d) => book.nameOf(d)).join(', '))}</p>}
         <Screen />

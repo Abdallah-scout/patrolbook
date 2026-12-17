@@ -36,7 +36,13 @@ each other at the same moment. Price: its key needs a backup.
 Leader: everything else. Assistant: attendance and programme; sees that a medical note exists, not its text.
 After a device is removed, only the changes that the group's owner had already received from it still count.
 
-Known limits: without the owner's key nobody can be let in or removed. A removed or demoted leader can still read the notes they
+Files and codes are encrypted for the devices that are in the group at that moment, as far as the sender knows. The
+invitation holds only the group's identity, no secret. A change of several fields is stored completely or not at all.
+
+Known limits: without the owner's key nobody can be let in or removed. A removal works on each phone from the moment that phone
+hears of it: until then its files still open on the removed device, and its leader's new medical notes still use the old key. After a
+recovery the owner must collect copies from all leaders before writing: if the newest changes are missing, their numbers are used
+twice and the copies split. A removed or demoted leader can still read the notes they
 already had. A leader with a changed app can publish what they know anyway, in any form. When two people edit an ordinary
 field without knowing about each other, a phone whose clock is far ahead wins until someone corrects it. A device that signs two different changes with the same number splits the group's copies; this is noticed
 when both meet and has to be solved by removing that device. Ordinary text fields are readable by every device of the

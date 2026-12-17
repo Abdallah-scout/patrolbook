@@ -17,7 +17,7 @@ export function Exchange() {
     const f = new File([data], name, { type: 'application/octet-stream' })
     if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer: coarse)').matches) { await navigator.share({ files: [f] }).catch((e: unknown) => { if (!(e instanceof DOMException && e.name === 'AbortError')) throw e }); return }
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-    say(t('File saved. Only devices of this group can open it.'))
+    say(t('File saved. Only the devices that are in the group now can open it.'))
   })
   return (
     <section>
@@ -42,7 +42,7 @@ export function Exchange() {
       <p><Confirm label={t('Delete everything on this device')} question={t('Delete this device\'s copy? Changes nobody else has will be lost.')} onYes={() => void run(() => book.forget())} /></p>
 
       {open === 'take' && <Sheet title={t('Take changes')} onClose={() => setOpen(null)}><Take onCard={(card) => setOpen({ card })} /></Sheet>}
-      {open === 'invite' && <Sheet title={t('Invitation')} onClose={() => setOpen(null)}><p>{t('Show this only to someone you want in the group. It opens the files you send.')}</p><Code text={book.invite} label={t('Invitation code')} /><Copy text={book.invite} /></Sheet>}
+      {open === 'invite' && <Sheet title={t('Invitation')} onClose={() => setOpen(null)}><p>{t('Show this to the person you let in. It tells their device which group to join and opens nothing by itself.')}</p><Code text={book.invite} label={t('Invitation code')} /><Copy text={book.invite} /></Sheet>}
       {open && typeof open === 'object' && 'give' in open && <Sheet title={t('Show codes')} onClose={() => setOpen(null)}><Loop frames={open.give} /></Sheet>}
       {open && typeof open === 'object' && 'card' in open && <LetIn card={open.card} onClose={() => setOpen(null)} onDone={() => setOpen('invite')} />}
     </section>
@@ -70,7 +70,7 @@ export function Take({ onCard, onTaken }: { onCard?: (c: Card) => void; onTaken?
   const frames = useRef(new Frames()), [status, setStatus] = useState(''), [bad, setBad] = useState(''), [camera, setCamera] = useState(false), { run, problem } = useAction()
   const bundle = async (data: Uint8Array<ArrayBuffer>) => {
     const r = await theBook.take(data)
-    if (!r) { setStatus(''); setBad(theBook.stage === 'joining' ? t('Scan the invitation first.') : t('This does not open. It is damaged or belongs to another group.')); return }
+    if (!r) { setStatus(''); setBad(theBook.stage === 'joining' ? t('Scan the invitation first.') : t('This does not open. It is damaged, comes from another group, or the sender does not know this device yet. In that case send them your changes first.')); return }
     setBad(''); setStatus([r.added ? t('{0} new changes from {1}.', r.added, r.from || '?') : t('Nothing new. You already have everything from this copy.'), r.waiting ? t('{0} changes wait for something that is still missing. Ask for a file with everything.', r.waiting) : ''].join(' '))
     onTaken?.()
   }
@@ -83,7 +83,7 @@ export function Take({ onCard, onTaken }: { onCard?: (c: Card) => void; onTaken?
     else if (s.startsWith('PB1/')) { setBad(''); setStatus(t('{0} of {1} codes', frames.current.got, frames.current.total)) } else setBad(t('This is not a PatrolBook code.'))
   })
   return <div className="take">
-    {camera ? <Camera onText={(s) => void text(s)} /> : <button className="main big" onClick={() => setCamera(true)}>{t('Scan with the camera')}</button>}
+    {camera ? <Camera onText={text} /> : <button className="main big" onClick={() => setCamera(true)}>{t('Scan with the camera')}</button>}
     <p role="status">{status}</p>{bad && <p className="alert" role="alert">{bad}</p>}{problem}
     <label className="file">{t('Open a file')}<input type="file" accept=".patrolbook" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(async () => bundle(new Uint8Array(await f.arrayBuffer()))) }} /></label>
     <details><summary>{t('Paste a text')}</summary><form onSubmit={(e) => { e.preventDefault(); const s = String(new FormData(e.currentTarget).get('text')); void text(s); e.currentTarget.reset() }}><textarea name="text" rows={3} required aria-label={t('Paste a text')} /><button>{t('Use it')}</button></form></details>

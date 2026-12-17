@@ -23,6 +23,8 @@ export class Group {
   private secrets = new Map<number, string>()
   private cache: State | null = null
   private turn: Promise<unknown> = Promise.resolve()
+  private outer: Promise<unknown> = Promise.resolve()
+  private gathering = false
   /** Devices that signed two different operations with one number, for example after restoring an old backup. */
   readonly forked = new Set<string>()
 
@@ -54,6 +56,31 @@ export class Group {
   /** One thing at a time: checking is asynchronous, and two writes must not take the same number. */
   private locked<T>(f: () => Promise<T>): Promise<T> { const p = this.turn.then(f, f); this.turn = p.catch(() => {}); return p }
 
+  /**
+   * Several changes that belong together: all of them are stored, or none is. When storing fails, this copy goes back to
+   * what is on the disk. Otherwise the next start would give the same number to a different change.
+   */
+  together<T>(f: () => Promise<T>): Promise<T> {
+    const p = this.outer.then(async () => {
+      const before = this.ops.length
+      this.gathering = true
+      try {
+        const r = await f()
+        if (this.ops.length > before) await this.save(this.ops.slice(before))
+        return r
+      } catch (e) { await this.backTo(before); throw e } finally { this.gathering = false }
+    })
+    this.outer = p.catch(() => {})
+    return p
+  }
+  private async backTo(length: number) {
+    const ops = this.ops.slice(0, length)
+    this.ops = []; this.cache = null
+    for (const m of [this.index, this.counts, this.heads, this.signers, this.secrets]) m.clear()
+    for (const op of ops) await this.accept(op)
+    await this.readSecrets(ops)
+  }
+
   get log(): readonly Op[] { return this.ops }
   get state(): State { return (this.cache ??= materialise(this.ops)) }
   get have(): Seen { return Object.fromEntries(this.counts) }
@@ -63,7 +90,9 @@ export class Group {
   bundleFor(theirs: Seen = {}): Bundle {
     return { patrolbook: 1, group: this.id, from: this.keys.dev, have: this.have, ops: this.ops.filter((o) => o.n > (theirs[o.dev] ?? 0)) }
   }
-  receive(incoming: readonly unknown[]): Promise<Received> { return this.locked(() => this.take(incoming)) }
+  receive(incoming: readonly unknown[]): Promise<Received> { return this.together(() => this.locked(() => this.take(incoming))) }
+  /** The public keys of the devices that may open a file from here: one, or all that are in the group. */
+  readers(dev?: string): string[] { return [...this.state.devices.values()].filter((d) => !d.removed && (!dev || d.dev === dev)).map((d) => d.enc) }
 
   private async take(incoming: readonly unknown[]): Promise<Received> {
     const before = this.ops.length
@@ -84,7 +113,12 @@ export class Group {
         if (r === 'ok') moved = true
       }
     }
-    if (this.ops.length > before) { this.cache = null; const fresh = this.ops.slice(before); await this.save(fresh); await this.readSecrets(fresh) }
+    if (this.ops.length > before) {
+      this.cache = null
+      const fresh = this.ops.slice(before)
+      if (!this.gathering) try { await this.save(fresh) } catch (e) { await this.backTo(before); throw e }
+      await this.readSecrets(fresh)
+    }
     return { added: this.ops.length - before, waiting: [...this.waiting.values()].reduce((n, q) => n + q.size, 0), refused }
   }
   /** Strangers are not kept: if the owner lets them in, the next exchange brings their operations again. */

@@ -1,7 +1,7 @@
 import * as fc from 'fast-check'
 import { expect, it } from 'vitest'
 import { Frames, codeFromSeed, fromB45, pack, seedFromCode, toB45, toFrames, unpack } from '../src/core/carry'
-import { createKeys, keysFromSeed, newSecret } from '../src/core/crypto'
+import { createKeys, keysFromSeed } from '../src/core/crypto'
 import { Group, exchange } from '../src/core/group'
 
 const bytes = (n: number) => crypto.getRandomValues(new Uint8Array(n))
@@ -13,14 +13,23 @@ it('Base45 matches the examples of RFC 9285 and survives a round trip', () => {
   fc.assert(fc.property(fc.uint8Array({ maxLength: 200 }), (b) => { expect([...fromB45(toB45(b))!]).toEqual([...b]) }))
 })
 it('a file opens only with the right key and group, and not when it was changed', async () => {
-  const g = await Group.create('Wolves', 'Amal'), key = newSecret()
+  const g = await Group.create('Wolves', 'Amal'), key = g.keys
   await g.set('member', 'sami', 'name', 'Sami Ben Ali')
-  const file = await pack(g.bundleFor(), key), hex = new TextDecoder('latin1').decode(file)
+  const file = await pack(g.bundleFor(), g.readers()), hex = new TextDecoder('latin1').decode(file)
   expect(hex).not.toContain('Sami'); expect(hex).not.toContain(g.id)
   expect((await unpack(file, key, g.id))?.ops).toEqual(g.log)
-  expect(await unpack(file, newSecret(), g.id)).toBeNull(); expect(await unpack(file, key, 'other')).toBeNull()
-  for (const i of [0, 5, 40, file.length - 1]) { const bad = file.slice(); bad[i]! ^= 1; expect(await unpack(bad, key, g.id)).toBeNull() }
+  expect(await unpack(file, await createKeys(), g.id)).toBeNull(); expect(await unpack(file, key, 'other')).toBeNull()
+  for (const i of [0, 5, 16, 40, 120, file.length - 1]) { const bad = file.slice(); bad[i]! ^= 1; expect(await unpack(bad, key, g.id)).toBeNull() }
   expect(await unpack(new Uint8Array(), key, g.id)).toBeNull()
+})
+it('a removed device cannot open files made after its removal', async () => {
+  const owner = await Group.create('Wolves', 'Amal'), [badr, dora] = [await createKeys(), await createKeys()]
+  for (const [name, k] of [['Badr', badr], ['Dora', dora]] as const) await owner.letIn({ name, sign: k.signPub, enc: k.encPub }, 'assistant')
+  const before = await pack(owner.bundleFor(), owner.readers()), one = await pack(owner.bundleFor(), owner.readers(dora.dev))
+  expect(await unpack(before, badr, owner.id)).not.toBeNull(); expect(await unpack(one, dora, owner.id)).not.toBeNull(); expect(await unpack(one, badr, owner.id)).toBeNull()
+  await owner.putOut(badr.dev); await owner.set('member', 'sami', 'name', 'Sami')
+  const after = await pack(owner.bundleFor(), owner.readers())
+  expect(await unpack(after, badr, owner.id)).toBeNull(); expect((await unpack(after, dora, owner.id))?.ops).toEqual(owner.log)
 })
 it('QR codes can be read in any order, twice, and mixed with codes of another file', async () => {
   const a = bytes(2000), b = bytes(900), f = new Frames(), fa = toFrames(a), fb = toFrames(b)

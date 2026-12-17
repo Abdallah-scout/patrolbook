@@ -19,13 +19,13 @@ export function Loop({ frames }: { frames: string[] }) {
 }
 
 /** Calls `onText` for every code the camera sees. The picture never leaves this function. */
-export function Camera({ onText }: { onText: (s: string) => void }) {
+export function Camera({ onText }: { onText: (s: string) => Promise<unknown> }) {
   const video = useRef<HTMLVideoElement>(null), latest = useRef(onText), [problem, setProblem] = useState('')
   useEffect(() => { latest.current = onText })
   useEffect(() => {
     let live = true, stream: MediaStream | undefined, last = ''
     const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true })!
-    const look = () => {
+    const look = async () => {
       if (!live) return
       const v = video.current
       if (v && v.readyState >= 2 && v.videoWidth) {
@@ -33,15 +33,15 @@ export function Camera({ onText }: { onText: (s: string) => void }) {
         canvas.width = v.videoWidth * k; canvas.height = v.videoHeight * k
         ctx.drawImage(v, 0, 0, canvas.width, canvas.height)
         const hit = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' })
-        if (hit?.data && hit.data !== last) { last = hit.data; latest.current(hit.data) }
+        if (hit?.data && hit.data !== last) { last = hit.data; await latest.current(hit.data) }
       }
-      setTimeout(look, 60)
+      setTimeout(() => void look(), 60)
     }
     const none = () => setProblem(t('The camera is not available. Allow it in the browser, or use a file or a pasted text.'))
     if (!navigator.mediaDevices) none()
     else navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }).then((s) => {
       if (!live) { s.getTracks().forEach((x) => x.stop()); return }
-      stream = s; video.current!.srcObject = s; void video.current!.play(); look()
+      stream = s; video.current!.srcObject = s; void video.current!.play(); void look()
     }, none)
     return () => { live = false; stream?.getTracks().forEach((x) => x.stop()) }
   }, [])

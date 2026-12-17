@@ -1,12 +1,12 @@
 // The one object behind the screens: keys and log on this device, and everything a screen may ask for.
 import { useSyncExternalStore } from 'react'
 import { codeFromSeed, pack, seedFromCode, unpack } from '../core/carry'
-import { createKeys, deviceId, fromB64, keysFromSeed, newSecret, toB64, type Keys } from '../core/crypto'
+import { createKeys, deviceId, fromB64, keysFromSeed, toB64, type Keys } from '../core/crypto'
 import { Group, type Card, type Received } from '../core/group'
 import type { Op, Role, Seen } from '../core/op'
 import type { State } from '../core/state'
 
-interface Meta { keys: Keys; name: string; group?: string; carry?: string; /** what each other device had, last time it sent something */ peers: Record<string, Seen>; /** owner on a new phone: must hear from someone before writing */ restoring?: boolean }
+interface Meta { keys: Keys; name: string; group?: string; /** what each other device had, last time it sent something */ peers: Record<string, Seen>; /** owner on a new phone: must hear from someone before writing */ restoring?: boolean }
 
 // ---- IndexedDB, the small part that is needed ----
 const done = <T,>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
@@ -33,7 +33,7 @@ export function readCard(s: string): Card | null {
   const v = dec(CARD, s.trim())
   return v && typeof v.name === 'string' && v.name.length <= 100 && typeof v.sign === 'string' && typeof v.enc === 'string' ? { name: v.name, sign: v.sign, enc: v.enc } : null
 }
-const readInvite = (s: string) => { const v = dec(INVITE, s.trim()); return v && typeof v.g === 'string' && typeof v.c === 'string' ? { g: v.g, c: v.c } : null }
+const readInvite = (s: string) => { const v = dec(INVITE, s.trim()); return v && typeof v.g === 'string' ? v.g : null }
 
 export type Stage = 'loading' | 'other-tab' | 'start' | 'joining' | 'waiting' | 'open'
 
@@ -65,8 +65,9 @@ export class Notebook {
   }
   private use(g: Group) { this.g = g; g.save = (ops) => commit(['ops'], (t) => ops.forEach((o) => t.objectStore('ops').add(o))) }
   private async remember(m: Partial<Meta>) {
-    this.meta = { ...this.meta!, ...m }
-    await commit(['meta'], (t) => t.objectStore('meta').put(this.meta, 'me'))
+    const next = { ...this.meta!, ...m }
+    await commit(['meta'], (t) => t.objectStore('meta').put(next, 'me'))
+    this.meta = next
   }
 
   get group(): Group { return this.g! }
@@ -81,19 +82,19 @@ export class Notebook {
   async create(group: string, by: string): Promise<string> {
     const seed = crypto.getRandomValues(new Uint8Array(32)), keys = await keysFromSeed(seed)
     const g = await Group.create(group, by, { keys })
-    this.meta = { keys, name: by, group: g.id, carry: newSecret(), peers: {} }
-    await commit(['meta', 'ops'], (t) => { t.objectStore('meta').put(this.meta, 'me'); g.log.forEach((o) => t.objectStore('ops').add(o)) })
+    const meta = { keys, name: by, group: g.id, peers: {} }
+    await commit(['meta', 'ops'], (t) => { t.objectStore('meta').put(meta, 'me'); g.log.forEach((o) => t.objectStore('ops').add(o)) })
     void navigator.storage?.persist?.()
-    this.use(g)
+    this.meta = meta; this.use(g)
     return codeFromSeed(seed)
   }
   /** `create` waits with the first screen until the recovery code has been written down. */
   begin() { this.changed() }
-  async askToJoin(name: string) { this.meta = { keys: await createKeys(), name, peers: {} }; await this.remember({}); void navigator.storage?.persist?.(); this.changed() }
+  async askToJoin(name: string) { await this.remember({ keys: await createKeys(), name, peers: {} }); void navigator.storage?.persist?.(); this.changed() }
   async restore(code: string): Promise<boolean> {
     const seed = await seedFromCode(code)
     if (!seed) return false
-    this.meta = { keys: await keysFromSeed(seed), name: '', peers: {}, restoring: true }; await this.remember({}); this.changed()
+    await this.remember({ keys: await keysFromSeed(seed), name: '', peers: {}, restoring: true }); this.changed()
     return true
   }
   get restoring() { return !!this.meta?.restoring }
@@ -101,19 +102,19 @@ export class Notebook {
 
   // ---- exchange ----
   get card() { return enc(CARD, { name: this.meta!.name, sign: this.meta!.keys.signPub, enc: this.meta!.keys.encPub }) }
-  get invite() { return enc(INVITE, { g: this.g!.id, c: this.meta!.carry }) }
+  get invite() { return enc(INVITE, { g: this.g!.id }) }
   async acceptInvite(text: string): Promise<boolean> {
     const i = readInvite(text)
     if (!i || this.g) return false
-    await this.remember({ group: i.g, carry: i.c })
-    this.use(Group.join(i.g, this.meta!.keys)); this.changed()
+    await this.remember({ group: i })
+    this.use(Group.join(i, this.meta!.keys)); this.changed()
     return true
   }
   /** For one device: only what it lacked last time. For everybody: all of it. */
-  carry(dev?: string) { return pack(this.group.bundleFor(dev ? this.meta!.peers[dev] : undefined), this.meta!.carry!) }
+  carry(dev?: string) { return pack(this.group.bundleFor(dev ? this.meta!.peers[dev] : undefined), this.group.readers(dev)) }
   async take(data: Uint8Array<ArrayBuffer>): Promise<(Received & { from: string }) | null> {
     if (!this.g) return null
-    const b = await unpack(data, this.meta!.carry!, this.g.id)
+    const b = await unpack(data, this.meta!.keys, this.g.id)
     if (!b) return null
     const r = await this.g.receive(b.ops), peers = { ...this.meta!.peers }
     if (typeof b.from === 'string' && this.g.log.length && this.state.devices.has(b.from)) peers[b.from] = b.have
@@ -128,7 +129,7 @@ export class Notebook {
   // ---- writing ----
   async change<T>(f: (g: Group) => Promise<T>): Promise<T> {
     if (this.restoring) throw new Error('restoring')
-    try { return await f(this.group) } finally { this.changed() }
+    try { return await this.group.together(() => f(this.group)) } finally { this.changed() }
   }
   letIn(card: Card, role: Role) { return this.change((g) => g.letIn(card, role)) }
   async setRole(dev: string, role: Role) {
