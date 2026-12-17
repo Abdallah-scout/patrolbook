@@ -1,0 +1,91 @@
+import { expect, test, type Browser, type Page } from '@playwright/test'
+
+/** A separate browser profile: its own storage, like another phone. */
+async function phone(browser: Browser, problems: string[]) {
+  const page = await (await browser.newContext()).newPage()
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()) }); page.on('pageerror', (e) => problems.push(String(e)))
+  await page.goto('/')
+  return page
+}
+const tab = (p: Page, name: string) => p.getByRole('navigation').getByRole('button', { name }).click()
+const asText = async (p: Page) => { await p.getByText('As text').click(); return p.getByRole('textbox', { name: 'As text' }).inputValue() }
+const paste = async (p: Page, text: string) => { const box = p.getByRole('textbox', { name: 'Paste a text' }); if (!(await box.isVisible())) await p.getByText('Paste a text').click(); await box.fill(text); await p.getByRole('button', { name: 'Use it' }).click() }
+async function give(from: Page, to: Page) {
+  await tab(from, 'Exchange')
+  const wait = from.waitForEvent('download'); await from.getByRole('button', { name: 'Send as a file' }).click()
+  const file = await (await wait).path()
+  if (await to.getByRole('navigation').isVisible()) { await tab(to, 'Exchange'); await to.getByRole('button', { name: 'Take changes' }).click() }
+  await to.getByLabel('Open a file').setInputFiles({ name: 'x.patrolbook', mimeType: 'application/octet-stream', buffer: (await import('node:fs')).readFileSync(file) })
+  await expect(to.getByRole('status').or(to.getByRole('navigation')).first()).toBeVisible()
+}
+const close = async (p: Page) => { const b = p.getByRole('button', { name: 'Close' }); if (await b.isVisible()) await b.click() }
+async function note(p: Page, child: string, text: string) { await tab(p, 'Children'); await p.getByRole('button', { name: child }).click(); await p.getByLabel('Allergies').fill(text); await p.getByRole('button', { name: 'Save' }).click(); await expect(p.getByRole('dialog')).toHaveCount(0) }
+
+test('three phones, no network between them', async ({ browser }) => {
+  const problems: string[] = [], amal = await phone(browser, problems)
+  await amal.getByRole('button', { name: 'Start a group' }).click()
+  await amal.getByLabel('Name of the group').fill('Wolves'); await amal.getByLabel('Your name').fill('Amal'); await amal.getByRole('button', { name: 'Start' }).click()
+  const recovery = (await amal.getByTestId('recovery').locator('span').allTextContents()).join('-')
+  expect(recovery).toHaveLength(63)
+  await amal.getByRole('button', { name: 'I wrote it down' }).click()
+  await tab(amal, 'Children'); await amal.getByRole('button', { name: 'Add a child' }).click()
+  await amal.getByLabel('Name').fill('Sami'); await amal.getByLabel('Patrol').fill('Owls'); await amal.getByRole('button', { name: 'Save' }).click()
+
+  // Badr joins as a leader, Chadi as an assistant.
+  const joined: Page[] = []
+  for (const [name, role] of [['Badr', 'As a leader'], ['Chadi', 'As an assistant']] as const) {
+    const p = await phone(browser, problems); joined.push(p)
+    await p.getByRole('button', { name: 'Join a group' }).click(); await p.getByLabel('Your name').fill(name); await p.getByRole('button', { name: 'Next' }).click()
+    const card = await asText(p)
+    await tab(amal, 'Exchange'); await amal.getByRole('button', { name: 'Take changes' }).click(); await paste(amal, card)
+    await amal.getByRole('button', { name: role }).click()
+    const invite = await asText(amal); await close(amal)
+    await paste(p, invite); await expect(p.getByText('Invitation accepted')).toBeVisible()
+    await give(amal, p); await expect(p.getByText('Wolves')).toBeVisible()
+  }
+  const [badr, chadi] = joined as [Page, Page]
+
+  // Both leaders write an allergy note without knowing about each other.
+  await note(amal, 'Sami', 'Peanuts'); await note(badr, 'Sami', 'None known')
+  await give(badr, amal); await expect(amal.getByText(/new changes from Badr/)).toBeVisible(); await close(amal)
+  await tab(amal, 'Headcount'); await expect(amal.getByText('1 medical notes disagree')).toBeVisible()
+  await tab(amal, 'Children'); await amal.getByRole('button', { name: /Sami.*Notes disagree/ }).click()
+  await expect(amal.getByText('Peanuts', { exact: true })).toBeVisible(); await expect(amal.getByText('None known', { exact: true })).toBeVisible()
+  await amal.locator('.version', { hasText: 'Peanuts' }).getByRole('button', { name: 'Keep this one' }).click()
+  await expect(amal.getByText('which note is right')).toHaveCount(0); await close(amal)
+
+  // The assistant learns that there is a note, not what it says, and can count.
+  await give(amal, chadi); await close(chadi); await tab(chadi, 'Children'); await chadi.getByRole('button', { name: /Sami/ }).click()
+  await expect(chadi.getByText('There is a note about: allergies')).toBeVisible(); expect(await chadi.content()).not.toContain('Peanuts'); await close(chadi)
+  await tab(chadi, 'Headcount'); await chadi.getByRole('button', { name: 'New headcount' }).click(); await chadi.getByRole('button', { name: 'Sami' }).click()
+  await expect(chadi.getByText('All here')).toBeVisible()
+  await give(chadi, amal); await close(amal); await tab(amal, 'Headcount'); await expect(amal.getByText('All here')).toBeVisible()
+
+  // Amal's phone is lost. A new phone, the paper and Badr are enough.
+  await give(amal, badr); await close(badr)
+  const spare = await phone(browser, problems); await spare.getByRole('button', { name: 'I have a recovery code' }).click()
+  await spare.getByLabel('Recovery code').fill(recovery.replace(/.$/, (c) => (c === '7' ? '8' : '7'))); await spare.getByRole('button', { name: 'Next' }).click(); await expect(spare.getByText('This code has a mistake')).toBeVisible()
+  await spare.getByLabel('Recovery code').fill(recovery); await spare.getByRole('button', { name: 'Next' }).click()
+  await badr.getByRole('button', { name: 'Show the invitation' }).click(); await paste(spare, await asText(badr)); await close(badr); await give(badr, spare)
+  await tab(spare, 'Exchange'); await expect(spare.getByText('owner').first()).toBeVisible(); await tab(spare, 'Children'); await spare.getByRole('button', { name: /Sami/ }).click(); await expect(spare.getByLabel('Allergies')).toHaveValue('Peanuts')
+  expect(problems).toEqual([])
+})
+
+test('works offline after the first visit, and keeps what was written', async ({ page, context }) => {
+  await page.goto('/'); await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.getByRole('button', { name: 'Try it with made-up people' }).click(); await expect(page.getByText('of 15 here, 6 missing')).toBeVisible()
+  await context.setOffline(true); await page.reload()
+  await page.getByRole('button', { name: 'Rayen Hamdi' }).click(); await expect(page.getByText('9', { exact: true })).toHaveCount(0)
+  const count = await page.locator('.count b').textContent(); await page.reload(); await expect(page.locator('.count b')).toHaveText(count!)
+})
+
+test('a second window does not write as the same device', async ({ page, context }) => {
+  await page.goto('/'); await expect(page.getByRole('heading', { name: 'PatrolBook' })).toBeVisible()
+  const second = await context.newPage(); await second.goto('/'); await expect(second.getByText('already open in another window')).toBeVisible()
+  await page.close(); await expect(second.getByRole('button', { name: 'Start a group' })).toBeVisible()
+})
+
+for (const width of [360, 1280]) test(`no sideways scrolling at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 }); await page.goto('/'); await page.getByRole('button', { name: 'Try it with made-up people' }).click(); await expect(page.locator('.count')).toBeVisible()
+  for (const name of ['Headcount', 'Children', 'Programme', 'Exchange']) { await tab(page, name); expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(width) }
+})

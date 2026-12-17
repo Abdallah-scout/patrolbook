@@ -108,6 +108,18 @@ describe('access', () => {
   })
 })
 
+describe('storage', () => {
+  it('opens again from stored operations and goes on', async () => {
+    const { amal, badr } = await camp(), stored: Op[] = [...badr.log]
+    badr.save = async (ops) => { stored.push(...ops) }
+    await amal.set('member', 'sami', 'allergies', 'bees'); await exchange(amal, badr); await badr.set('member', 'sami', 'name', 'Sami')
+    const again = await Group.open(badr.id, badr.keys, structuredClone(stored))
+    expect(again.state).toEqual(badr.state)
+    await again.set('member', 'sami', 'patrol', 'Owls'); await exchange(again, amal)
+    expect(value(amal, 'patrol')?.value).toBe('Owls'); expect(await again.read('sami', 'allergies', value(again, 'allergies')!.value)).toBe('bees')
+  })
+})
+
 describe('untrusted input', () => {
   it('refuses forged, changed and foreign operations', async () => {
     const { amal, badr } = await camp(), stranger = await Group.create('Wolves', 'Amal')

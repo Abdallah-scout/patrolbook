@@ -36,8 +36,9 @@ each other at the same moment. Price: its key needs a backup.
 Leader: everything else. Assistant: attendance and programme; sees that a medical note exists, not its text.
 After a device is removed, only the changes that the group's owner had already received from it still count.
 
-Known limits: without the owner's key nobody can be let in or removed. A removed leader can still read the notes they
-already had. A device that signs two different changes with the same number splits the group's copies; this is noticed
+Known limits: without the owner's key nobody can be let in or removed. A removed or demoted leader can still read the notes they
+already had. A leader with a changed app can publish what they know anyway, in any form. When two people edit an ordinary
+field without knowing about each other, a phone whose clock is far ahead wins until someone corrects it. A device that signs two different changes with the same number splits the group's copies; this is noticed
 when both meet and has to be solved by removing that device. Ordinary text fields are readable by every device of the
 group, so a medical remark typed into a programme note is not protected.
 

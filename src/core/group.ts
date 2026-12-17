@@ -3,7 +3,7 @@ import { createKeys, deviceId, newSecret, seal, sign, unseal, unwrap, verify, wr
 import { isOp, opHash, signedText, type Body, type Kind, type Op, type Role, type Seen, type Value } from './op'
 import { SEALED, materialise, type State } from './state'
 
-export interface Bundle { patrolbook: 1; group: string; have: Seen; ops: Op[] }
+export interface Bundle { patrolbook: 1; group: string; from: string; have: Seen; ops: Op[] }
 /** What a new device shows to the owner, who then lets it in. */
 export interface Card { name: string; sign: string; enc: string }
 export interface Received { added: number; waiting: number; refused: number }
@@ -26,6 +26,9 @@ export class Group {
   /** Devices that signed two different operations with one number, for example after restoring an old backup. */
   readonly forked = new Set<string>()
 
+  /** Called with every accepted operation before anyone hears of it, so that nothing is shared and then lost in a crash. */
+  save: (ops: readonly Op[]) => Promise<void> = async () => {}
+
   private constructor(readonly keys: Keys, readonly id: string, private now: () => number) {}
 
   static async create(name: string, by: string, opts: { keys?: Keys; now?: () => number } = {}): Promise<Group> {
@@ -39,6 +42,14 @@ export class Group {
   /** Joining needs the group's id from the owner. It is the hash of the first operation, so a false group is noticed. */
   static join(id: string, keys: Keys, now: () => number = Date.now) { return new Group(keys, id, now) }
 
+  /** From this device's own storage, in the stored order. These operations were checked when they arrived. */
+  static async open(id: string, keys: Keys, ops: readonly Op[], now: () => number = Date.now): Promise<Group> {
+    const g = new Group(keys, id, now)
+    for (const op of ops) await g.accept(op)
+    await g.readSecrets(g.ops)
+    return g
+  }
+
   private static async signed(k: Keys, o: Omit<Op, 'sig'>): Promise<Op> { return { ...o, sig: await sign(k, signedText({ ...o, sig: '' })) } }
   /** One thing at a time: checking is asynchronous, and two writes must not take the same number. */
   private locked<T>(f: () => Promise<T>): Promise<T> { const p = this.turn.then(f, f); this.turn = p.catch(() => {}); return p }
@@ -50,7 +61,7 @@ export class Group {
 
   // ---- exchange ----
   bundleFor(theirs: Seen = {}): Bundle {
-    return { patrolbook: 1, group: this.id, have: this.have, ops: this.ops.filter((o) => o.n > (theirs[o.dev] ?? 0)) }
+    return { patrolbook: 1, group: this.id, from: this.keys.dev, have: this.have, ops: this.ops.filter((o) => o.n > (theirs[o.dev] ?? 0)) }
   }
   receive(incoming: readonly unknown[]): Promise<Received> { return this.locked(() => this.take(incoming)) }
 
@@ -73,7 +84,7 @@ export class Group {
         if (r === 'ok') moved = true
       }
     }
-    if (this.ops.length > before) { this.cache = null; await this.readSecrets(this.ops.slice(before)) }
+    if (this.ops.length > before) { this.cache = null; const fresh = this.ops.slice(before); await this.save(fresh); await this.readSecrets(fresh) }
     return { added: this.ops.length - before, waiting: [...this.waiting.values()].reduce((n, q) => n + q.size, 0), refused }
   }
   /** Strangers are not kept: if the owner lets them in, the next exchange brings their operations again. */
@@ -98,7 +109,6 @@ export class Group {
     if (op.body.k === 'create') {
       if (this.ops.length || op.n !== 1 || op.g !== '' || (await opHash(op)) !== this.id) return 'bad'
       if ((await deviceId(op.body.sign)) !== op.dev || !(await verify(op.body.sign, op.sig, signedText(op)))) return 'bad'
-      this.signers.set(op.dev, op.body.sign)
       return this.accept(op)
     }
     if (op.g !== this.id) return 'bad'
@@ -113,6 +123,7 @@ export class Group {
     return this.accept(op)
   }
   private async accept(op: Op): Promise<'ok'> {
+    if (op.body.k === 'create') this.signers.set(op.dev, op.body.sign)
     if (op.body.k === 'grant' && op.dev === this.ops[0]!.dev) this.signers.set(op.body.dev, op.body.sign)
     this.ops.push(op)
     this.index.set(`${op.dev}:${op.n}`, op)
